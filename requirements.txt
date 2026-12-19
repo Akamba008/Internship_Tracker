@@ -1,2 +1,4 @@
 pandas
 tabulate
+psycopg[binary]
+python-dotenv
