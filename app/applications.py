@@ -27,7 +27,7 @@ def add_application(company_name, role, stage, city=None, country=None, applicat
                      "job_url) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING application_id",
                      (company_id, stage_id, role, city, country, application_date, deadline, job_url)).fetchone()["application_id"]
 
-        return application_id
+    return application_id
 
 
 def view_applications():
@@ -40,8 +40,17 @@ def view_applications():
                  "ORDER BY a.application_id DESC").fetchall()
     return applications
 
+
+def delete_application(application_id):
+    conn = get_connection()
+    with conn.transaction():
+        cur = conn.execute("DELETE FROM applications WHERE application_id = %s", (application_id,))
+
+    return cur.rowcount == 1
+
 if __name__ == "__main__":
     # print(add_application("Google", "Software Engineer Placement", "Applied", city="London"))
     # print(add_application("google", "Data Placement", "Interested"))
+    print(delete_application(2))
     for app in view_applications():
         print(app)
