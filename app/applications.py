@@ -1,35 +1,40 @@
 from app.db import get_connection
 
+_NOT_GIVEN = object()
 BASE_QUERY = ("SELECT a.application_id, c.company_name, c.industry, a.role, s.stage, a.application_date, a.deadline, "
           "a.city, a.country, a.job_url "
           "FROM applications a "
           "INNER JOIN stages s ON a.stage_id = s.stage_id "
           "INNER JOIN companies c ON a.company_id = c.company_id ")
-_NOT_GIVEN = object()
+
+def _get_or_create_company_id(conn, company, industry = None):
+    company = company.strip()
+    company_row = conn.execute("SELECT company_id FROM companies WHERE LOWER(company_name) = LOWER(%s)", (company,)).fetchone()
+
+    if company_row is None:
+        company_row = conn.execute("INSERT INTO companies (company_name, industry) VALUES (%s, %s) RETURNING company_id",
+                     (company, industry)).fetchone()
+    company_id = company_row["company_id"]
+
+    return company_id
+
+def _get_stage_id(conn, stage):
+    stage_row = conn.execute("SELECT stage_id FROM stages WHERE stage = %s", (stage,)).fetchone()
+    if stage_row is None:
+        raise ValueError(f"Unknown stage: {stage}")
+    stage_id = stage_row["stage_id"]
+    return stage_id
+
 
 
 def add_application(company_name, role, stage, city=None, country=None, application_date=None, deadline=None,
                     job_url=None, industry=None):
     conn = get_connection()
-    company_name = company_name.strip()
 
     with conn.transaction():
-        company_row = conn.execute("SELECT company_id FROM companies "
-                                   "WHERE LOWER(company_name) = LOWER(%s)",
-                            (company_name,)).fetchone()
-        if company_row is None:
-            company_id = conn.execute("INSERT INTO companies (company_name, industry) "
-                                      "VALUES (%s, %s) RETURNING company_id" ,
-                         (company_name,industry)).fetchone()["company_id"]
-        else:
-            company_id = company_row["company_id"]
+        company_id = _get_or_create_company_id(conn, company_name, industry)
 
-        stage_row = conn.execute("SELECT stage_id FROM stages "
-                                 "WHERE stage = %s", (stage,)).fetchone()
-        if stage_row is None:
-            raise ValueError (f"Unknown Stage {stage}")
-        else:
-            stage_id = stage_row["stage_id"]
+        stage_id = _get_stage_id(conn, stage)
 
         application_id = conn.execute("INSERT INTO applications (company_id, stage_id, role, city, country, "
                                       "application_date, deadline, job_url) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
@@ -124,27 +129,15 @@ def update_application(application_id, company = _NOT_GIVEN, stage = _NOT_GIVEN,
             if stage is None:
                 raise ValueError("Stage can not be null.")
             else:
-                stage_row = conn.execute("SELECT stage_id FROM stages WHERE stage = %s", (stage,)).fetchone()
-                if stage_row is not None:
-                    stage_id = stage_row["stage_id"]
-                    sets.append("stage_id = %s")
-                    params.append(stage_id)
-                else:
-                    raise ValueError (f"Unknown stage: {stage}")
+                stage_id = _get_stage_id(conn, stage)
+                sets.append("stage_id = %s")
+                params.append(stage_id)
 
         if company is not _NOT_GIVEN:
             if company is None:
                 raise ValueError ("Company can not be null.")
             else:
-                company = company.strip()
-                company_row = conn.execute("SELECT company_id FROM companies WHERE LOWER(company_name) = LOWER(%s)", (company,)
-                                           ).fetchone()
-                if company_row is not None:
-                    company_id = company_row["company_id"]
-                else:
-                    company_row = conn.execute("INSERT INTO companies (company_name) VALUES (%s) RETURNING company_id",
-                                               (company,)).fetchone()
-                    company_id = company_row["company_id"]
+                company_id = _get_or_create_company_id(conn, company)
                 sets.append("company_id = %s")
                 params.append(company_id)
 
